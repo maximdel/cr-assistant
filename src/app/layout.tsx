@@ -1,5 +1,5 @@
 import { SyncProvider } from '@/lib/sync';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import Header from './header';
@@ -17,6 +17,13 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: 'CR Assistant',
   description: 'Scout opponents and learn from your Clash Royale matches',
+  // when added to the iOS home screen: full screen, with this name under the icon
+  // (the icons themselves are src/app/icon.png and src/app/apple-icon.png)
+  appleWebApp: { capable: true, title: 'CR Assistant', statusBarStyle: 'black' },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#0a0e1a',
 };
 
 export default function RootLayout({

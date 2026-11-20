@@ -26,7 +26,7 @@ export default function Header() {
     <header className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
         <Link href="/" className="flex items-center gap-2 font-semibold">
-          <Image src="/favicon.ico" alt="" width={32} height={32} priority />
+          <Image src="/logo.png" alt="" width={32} height={32} priority />
           <span className="hidden sm:inline">CR Assistant</span>
         </Link>
 
