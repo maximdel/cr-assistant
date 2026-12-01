@@ -5,15 +5,15 @@ phone, anywhere, through [Tailscale](https://tailscale.com). Nothing is exposed 
 public internet, so the app needs no login.
 
 ```
- phone / laptop ──Tailscale (HTTPS :8443)──▶ home server
-                                              ├─ tailscale serve :8443 ─▶ 127.0.0.1:8788
+ phone / laptop ──Tailscale (HTTPS :8455)──▶ home server
+                                              ├─ tailscale serve :8455 ─▶ 127.0.0.1:8788
                                               ├─ cr-assistant.service   (app + match sync)
                                               ├─ cr-assistant-update.timer (pulls GitHub main)
                                               └─ cr-assistant-backup.timer (nightly DB backup)
 ```
 
 What you get:
-- The app at `https://<machine>.<tailnet>.ts.net:8443`, only reachable from your devices.
+- The app at `https://<machine>.<tailnet>.ts.net:8455`, only reachable from your devices.
 - Your matches saved every 2 minutes by the server itself (`SYNC_TAG`), even when no
   browser is open.
 - Every 5 minutes it checks GitHub: a new commit on `main` is installed, migrated,
@@ -38,7 +38,7 @@ Edit `.env`:
 | `CR_API_TOKEN` | a Clash Royale API key created for the server's **public** IP |
 | `DATABASE_URL` | `file:./data/cr-assistant.db` |
 | `SYNC_TAG` | your tag, **in quotes**: `"#ABC123"` |
-| `PUBLIC_URL` | `https://<machine>.<tailnet>.ts.net:8443` |
+| `PUBLIC_URL` | `https://<machine>.<tailnet>.ts.net:8455` |
 | `NTFY_URL` | optional: `https://ntfy.sh/cr-assistant-<random>` for alerts |
 
 The API key must allow the IP your server goes out to the internet with (at home, the
@@ -55,7 +55,7 @@ sudo ~/cr-assistant/deploy/install.sh
 ```
 
 This installs and starts everything in `deploy/`, and makes the app available at
-`https://<machine>.<tailnet>.ts.net:8443` (`tailscale serve`). Re-run it whenever
+`https://<machine>.<tailnet>.ts.net:8455` (`tailscale serve`). Re-run it whenever
 something in `deploy/` changes.
 
 | Unit | What it does |

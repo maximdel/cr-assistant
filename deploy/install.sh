@@ -29,8 +29,21 @@ systemctl enable -q cr-assistant.service cr-assistant-update.timer cr-assistant-
 systemctl restart cr-assistant-update.timer cr-assistant-backup.timer
 systemctl restart cr-assistant.service
 
-# Private HTTPS on the tailnet: https://<machine>.<tailnet>.ts.net:8443
-tailscale serve --bg --https=8443 http://127.0.0.1:8788
+# Private HTTPS on the tailnet: https://<machine>.<tailnet>.ts.net:8455
+# Never take over a port another app uses, or one that Funnel makes public (no login here).
+port=8455
+tailscale serve status --json | python3 -c '
+import json, sys
+port, target = sys.argv[1:]
+cfg = json.load(sys.stdin) or {}
+if any(host.endswith(":" + port) and on for host, on in (cfg.get("AllowFunnel") or {}).items()):
+    sys.exit(f"Port {port} is public (Funnel): pick another one for CR Assistant")
+for host, web in (cfg.get("Web") or {}).items():
+    proxies = [h.get("Proxy") for h in web.get("Handlers", {}).values()]
+    if host.endswith(":" + port) and any(p != target for p in proxies):
+        sys.exit(f"Port {port} already serves {proxies}: pick another one for CR Assistant")
+' "$port" http://127.0.0.1:8788
+tailscale serve --bg --https="$port" http://127.0.0.1:8788
 
 systemctl list-timers 'cr-assistant-*' --no-pager
 systemctl is-active cr-assistant.service

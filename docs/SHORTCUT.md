@@ -18,7 +18,7 @@ Japanese and Korean); only the text is sent, not the image.
 ## What you need
 - The app running somewhere your phone can reach, ideally your own server over
   Tailscale (see [DEPLOY.md](DEPLOY.md)). Below, `https://YOUR-SERVER` is that address,
-  e.g. `https://<machine>.<tailnet>.ts.net:8443`.
+  e.g. `https://<machine>.<tailnet>.ts.net:8455`.
 - `SYNC_TAG` set on the server (or add `myTag` to the request, see below), so your
   own name on screen is ignored.
 
