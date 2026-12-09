@@ -40,15 +40,15 @@ export async function POST(req: Request) {
 
     // the first guess (top two lines) is nearly always right: only try the others if it
     // finds nobody convincing, which saves a lot of API calls
-    const bestOf = (results: { candidates: Candidate[] }[]) =>
-      results.flatMap((r) => r.candidates).sort((a, b) => b.score - a.score)[0] as
-        | Candidate
-        | undefined;
-    let best = bestOf([await searchOpponents(guesses[0])]);
-    if (!best || best.score < 0.85) {
+    let candidates = (await searchOpponents(guesses[0])).candidates;
+    if (!candidates[0] || candidates[0].score < 0.85) {
       const others = await Promise.all(guesses.slice(1).map((g) => searchOpponents(g)));
-      best = bestOf([{ candidates: best ? [best] : [] }, ...others]);
+      candidates = mergeCandidates([candidates, ...others.map((r) => r.candidates)]);
     }
+    const best = candidates[0];
+
+    // the Scout page shows them too: their decks if it's clear who it is, else the list
+    push(guesses[0].name, guesses[0].clan, candidates);
 
     if (!best) {
       const g = guesses[0];
@@ -66,9 +66,6 @@ export async function POST(req: Request) {
 
     // start drawing the picture now: it's ready by the time the shortcut asks for it
     if (deck) renderDeckImage(parseDeckParam(deckParam(deck))).catch(() => {});
-
-    // open them on the Scout page too
-    push(best.name, best.clanName ?? '');
 
     // your record against them, if you've met before
     const met = myTag
@@ -100,4 +97,13 @@ function deckImageUrl(req: Request, deck: CardInfo[]) {
     process.env.PUBLIC_URL ??
     `${req.headers.get('x-forwarded-proto') ?? 'http'}://${req.headers.get('x-forwarded-host') ?? req.headers.get('host')}`;
   return `${base}/api/deck-image?deck=${deckParam(deck)}`;
+}
+
+// the same player can come from several guesses: keep their best score
+function mergeCandidates(lists: Candidate[][]) {
+  const byTag = new Map<string, Candidate>();
+  for (const c of lists.flat()) {
+    if (c.score > (byTag.get(c.tag)?.score ?? -Infinity)) byTag.set(c.tag, c);
+  }
+  return [...byTag.values()].sort((a, b) => b.score - a.score).slice(0, 15);
 }

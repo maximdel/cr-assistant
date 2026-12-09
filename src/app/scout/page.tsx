@@ -1,7 +1,9 @@
 'use client';
+import { clearWinner } from '@/lib/candidates';
 import { minutesSince, timeAgo } from '@/lib/format';
 import { ALL_GAME_TYPES, battleTypesFor } from '@/lib/gameTypes';
 import { recentDecks } from '@/lib/deck';
+import type { PhonePush } from '@/lib/phonePush';
 import { useSync } from '@/lib/sync';
 import { useCountryPresets } from '@/lib/useCountryPresets';
 import { useMyTag } from '@/lib/useMyTag';
@@ -111,21 +113,36 @@ export default function ScoutPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Search failed');
 
-      setCandidates(data.candidates);
-      setWarnings(data.warnings);
-
-      // one clear winner: show their decks straight away
-      const [best, second] = data.candidates as Candidate[];
-      if (best && best.score >= 0.85 && (!second || best.score - second.score >= 0.25)) {
-        pickOpponent(best);
-      }
-      // start loading the most likely ones in the background
-      (data.candidates as Candidate[]).slice(0, 3).forEach((c) => loadOpponent(c).catch(() => {}));
+      showCandidates(data.candidates, data.warnings);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setSearching(false);
     }
+  };
+
+  const showCandidates = (found: Candidate[], warnings: string[] = []) => {
+    setCandidates(found);
+    setWarnings(warnings);
+    // one clear winner: show their decks straight away
+    const winner = clearWinner(found);
+    if (winner) pickOpponent(winner);
+    // start loading the most likely ones in the background
+    found.slice(0, 3).forEach((c) => loadOpponent(c).catch(() => {}));
+  };
+
+  // From your phone: /api/scan already searched, so show what it found
+  const onPhonePush = ({ name, clan, candidates }: PhonePush) => {
+    setUsername(name);
+    setClanname(clan);
+    if (!candidates) return onSearch(name, clan); // a plain name sent by a shortcut
+    setError('');
+    loaded.current.clear();
+    if (!clearWinner(candidates)) setOpponent(null); // don't leave the previous opponent up
+    showCandidates(
+      candidates,
+      candidates.length && !clearWinner(candidates) ? ['Not sure who it is: pick the right player.'] : []
+    );
   };
 
   // Show the chosen player
@@ -152,13 +169,7 @@ export default function ScoutPage() {
         <Card className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h1 className="whitespace-nowrap text-xl font-bold">Scout opponent</h1>
-            <PhoneListener
-              onReceive={(name, clan) => {
-                setUsername(name);
-                setClanname(clan);
-                onSearch(name, clan);
-              }}
-            />
+            <PhoneListener onReceive={onPhonePush} />
           </div>
           <form
             className="space-y-2"
@@ -477,14 +488,15 @@ function RecentlyScouted({
 }
 
 // Polls the endpoint your iPhone shortcut posts to
-function PhoneListener({ onReceive }: { onReceive: (name: string, clan: string) => void }) {
+function PhoneListener({ onReceive }: { onReceive: (sent: PhonePush) => void }) {
   const lastId = useRef(0);
   const [last, setLast] = useState<{ name: string; at: number } | null>(null);
 
   useInterval(async () => {
     const res = await fetch('/api/shortcut/text').catch(() => null);
     if (!res?.ok) return;
-    const { id, name, clan } = await res.json();
+    const sent: PhonePush = await res.json();
+    const { id, name } = sent;
     // first poll: just remember what's there, don't search an old push
     if (lastId.current === 0) {
       lastId.current = id || -1;
@@ -493,7 +505,7 @@ function PhoneListener({ onReceive }: { onReceive: (name: string, clan: string) 
     if (id && id !== lastId.current && name) {
       lastId.current = id;
       setLast({ name, at: id });
-      onReceive(name, clan ?? '');
+      onReceive(sent);
     }
   }, 1000);
 
