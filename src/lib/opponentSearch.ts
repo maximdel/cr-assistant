@@ -158,13 +158,15 @@ async function findClans(clan: string): Promise<ClanInfo[]> {
   if ([...clan].length < 3) {
     throw new Error('The API needs at least 3 characters of the clan name.');
   }
+  // no minMembers: with it, the API leaves out most clans with that exact name
   const { items } = await clashApi<{ items: ClanInfo[] }>(
-    `/clans?name=${encodeURIComponent(clan)}&minMembers=2&limit=50`,
+    `/clans?name=${encodeURIComponent(clan)}&limit=100`,
     60
   );
-  return items
+  const ranked = items
     .map((c) => ({ c, score: nameSimilarity(clan, c.name) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 15)
-    .map(({ c }) => c);
+    .sort((a, b) => b.score - a.score);
+  // many clans can share the exact name ("what the helly": 28): check them all
+  const close = ranked.filter((r) => r.score >= 0.9);
+  return (close.length > 15 ? close.slice(0, 40) : ranked.slice(0, 15)).map(({ c }) => c);
 }

@@ -27,14 +27,18 @@ const UI_WORDS = [
 export type Guess = { name: string; clan: string };
 
 export function readScreenText(text: string, ignore: string[] = []) {
+  const [myName, myClan] = ignore;
+  const isMine = (line: string, mine?: string) => !!mine && nameSimilarity(line, mine) >= 0.9;
+
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean)
     .filter((l) => !JUNK.test(l))
     .filter((l) => !UI_WORDS.some((w) => simplify(l) === simplify(w) || l.toLowerCase().startsWith(`${w} `)))
-    // your own name and clan can be on screen too
-    .filter((l) => !ignore.some((mine) => mine && nameSimilarity(l, mine) >= 0.9));
+    // your own name can be on screen too, with your clan right under it. Your clan alone
+    // is kept: a clanmate (friendly battle) has the same clan
+    .filter((l, i, all) => !isMine(l, myName) && !(isMine(l, myClan) && isMine(all[i - 1] ?? '', myName)));
 
   // most likely first: name + clan on the first two lines
   const [a, b, c] = lines;
