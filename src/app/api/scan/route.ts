@@ -34,6 +34,11 @@ export async function POST(req: Request) {
       : null;
     const { lines, guesses } = readScreenText(text, [me?.name ?? '', me?.clan?.name ?? '']);
 
+    // tell the Scout page right away, with everything that was read (your own name too)
+    const read = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const [first = { name: '', clan: '' }] = guesses;
+    push(first.name, first.clan, { lines: read, scanning: guesses.length > 0, candidates: guesses.length ? undefined : [] });
+
     if (!guesses.length) {
       return NextResponse.json({ found: false, title: 'Nothing read', body: 'No text found on the screenshot.', lines });
     }
@@ -48,7 +53,7 @@ export async function POST(req: Request) {
     const best = candidates[0];
 
     // the Scout page shows them too: their decks if it's clear who it is, else the list
-    push(guesses[0].name, guesses[0].clan, candidates);
+    push(first.name, first.clan, { lines: read, candidates });
 
     if (!best) {
       const g = guesses[0];

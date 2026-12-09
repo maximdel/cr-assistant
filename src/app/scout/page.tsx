@@ -1,4 +1,5 @@
 'use client';
+import { deckArchetype } from '@/lib/archetype';
 import { clearWinner } from '@/lib/candidates';
 import { minutesSince, timeAgo } from '@/lib/format';
 import { ALL_GAME_TYPES, battleTypesFor } from '@/lib/gameTypes';
@@ -17,6 +18,7 @@ import { FiSearch, FiSmartphone } from 'react-icons/fi';
 import { GiTrophyCup } from 'react-icons/gi';
 import { useInterval, useLocalStorage } from 'usehooks-ts';
 import ClanBadge from '../components/ClanBadge';
+import DeckDisplay from '../components/DeckDisplay';
 import { GameTypeFilter } from '../components/GameTypeFilter';
 import MatchList from '../components/MatchList';
 import Matchups from '../components/Matchups';
@@ -24,7 +26,14 @@ import RecentDecks from '../components/RecentDecks';
 import { Button, Card, EmptyState, ErrorText, Input, Pill, SectionTitle, Spinner } from '../components/ui';
 
 // opponents you looked at, kept in the browser
-type RecentScout = { tag: string; name: string; clanName?: string; clanBadgeId?: number; at: number };
+type RecentScout = {
+  tag: string;
+  name: string;
+  clanName?: string;
+  clanBadgeId?: number;
+  at: number;
+  deck?: CardInfo[]; // the deck they played last when you scouted them
+};
 
 type Opponent = {
   candidate: Candidate;
@@ -71,6 +80,7 @@ export default function ScoutPage() {
     initializeWithValue: false,
   });
   const [loadingTag, setLoadingTag] = useState<string | null>(null);
+  const [phone, setPhone] = useState<PhonePush | null>(null);
 
   const nameRef = useRef<HTMLInputElement>(null);
   // opponents being loaded or already loaded, so picking a prefetched one is instant
@@ -132,9 +142,18 @@ export default function ScoutPage() {
   };
 
   // From your phone: /api/scan already searched, so show what it found
-  const onPhonePush = ({ name, clan, candidates }: PhonePush) => {
+  const onPhonePush = (sent: PhonePush) => {
+    const { name, clan, candidates } = sent;
+    setPhone(sent);
     setUsername(name);
     setClanname(clan);
+    if (sent.scanning) {
+      // a new match: clear the last one while the server searches
+      setOpponent(null);
+      setCandidates(null);
+      setWarnings([]);
+      return;
+    }
     if (!candidates) return onSearch(name, clan); // a plain name sent by a shortcut
     setError('');
     loaded.current.clear();
@@ -150,10 +169,15 @@ export default function ScoutPage() {
     setLoadingTag(candidate.tag);
     setError('');
     try {
-      setOpponent(await loadOpponent(candidate));
+      const loadedOpponent = await loadOpponent(candidate);
+      setOpponent(loadedOpponent);
       const { tag, name, clanName, clanBadgeId } = candidate;
+      // keep just what's needed to draw their deck
+      const deck = recentDecks(loadedOpponent.battles, battleTypesFor(gameTypes)).latest?.map(
+        ({ name, id, elixirCost, evolutionLevel, iconUrls }) => ({ name, id, elixirCost, evolutionLevel, iconUrls })
+      );
       setRecent((prev) =>
-        [{ tag, name, clanName, clanBadgeId, at: Date.now() }, ...prev.filter((r) => r.tag !== tag)].slice(0, 10)
+        [{ tag, name, clanName, clanBadgeId, at: Date.now(), deck }, ...prev.filter((r) => r.tag !== tag)].slice(0, 10)
       );
     } catch (e) {
       setError((e as Error).message);
@@ -199,6 +223,8 @@ export default function ScoutPage() {
             clan name.
           </p>
         </Card>
+
+        {phone?.lines && <PhoneScan sent={phone} />}
 
         {recent.length > 0 && (
           <RecentlyScouted
@@ -248,7 +274,12 @@ export default function ScoutPage() {
 
       {/* chosen opponent */}
       <div>
-        {opponent ? (
+        {phone?.scanning || (loadingTag && !opponent) ? (
+          <Card className="flex flex-col items-center gap-3 py-16 text-muted">
+            <Spinner className="h-8 w-8 border-primary border-t-transparent" />
+            {phone?.scanning ? 'Finding your opponent…' : 'Loading their decks…'}
+          </Card>
+        ) : opponent ? (
           <OpponentPanel
             key={opponent.candidate.tag}
             opponent={opponent}
@@ -460,9 +491,17 @@ function RecentlyScouted({
                 }`}
               >
                 <ClanBadge badgeId={r.clanBadgeId} size={18} />
-                <span className="min-w-0 flex-1 truncate">
-                  <bdi className="font-medium">{r.name}</bdi>
-                  <span className="text-muted"> · {timeAgo(new Date(r.at))}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">
+                    <bdi className="font-medium">{r.name}</bdi>
+                    <span className="text-muted"> · {timeAgo(new Date(r.at))}</span>
+                  </span>
+                  {r.deck && (
+                    <span className="mt-1 block">
+                      <span className="mb-1 block text-xs text-accent">{deckArchetype(r.deck)}</span>
+                      <DeckDisplay cards={r.deck} size="xs" />
+                    </span>
+                  )}
                 </span>
                 {match && (
                   <Pill
@@ -502,9 +541,9 @@ function PhoneListener({ onReceive }: { onReceive: (sent: PhonePush) => void }) 
       lastId.current = id || -1;
       return;
     }
-    if (id && id !== lastId.current && name) {
+    if (id && id !== lastId.current && (name || sent.lines)) {
       lastId.current = id;
-      setLast({ name, at: id });
+      setLast({ name: name || 'nothing read', at: id });
       onReceive(sent);
     }
   }, 1000);
@@ -525,5 +564,41 @@ function PhoneListener({ onReceive }: { onReceive: (sent: PhonePush) => void }) 
         </>
       )}
     </span>
+  );
+}
+
+// What your phone just sent: the text read from the screenshot, and how the search went
+function PhoneScan({ sent }: { sent: PhonePush }) {
+  const status = sent.scanning
+    ? 'Searching…'
+    : !sent.candidates
+      ? 'Sent from a shortcut'
+      : !sent.candidates.length
+        ? 'Nobody found'
+        : clearWinner(sent.candidates)
+          ? `Found ${sent.candidates[0].name}`
+          : `Not sure: ${sent.candidates.length} possible players`;
+  return (
+    <Card className={`space-y-2 ${sent.scanning ? 'border-primary' : ''}`}>
+      <p className="flex items-center gap-2 text-sm font-medium">
+        {sent.scanning ? <Spinner className="border-primary border-t-transparent" /> : <FiSmartphone />}
+        <span className="flex-1">{status}</span>
+        <span className="text-xs font-normal text-muted">{timeAgo(new Date(sent.id))}</span>
+      </p>
+      <div>
+        <p className="mb-1 text-xs text-muted">Read from the screenshot</p>
+        {sent.lines?.length ? (
+          <ul className="flex flex-wrap gap-1">
+            {sent.lines.map((line, i) => (
+              <li key={i} className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs">
+                <bdi>{line}</bdi>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-loss">No text</p>
+        )}
+      </div>
+    </Card>
   );
 }
