@@ -54,7 +54,19 @@ export function readScreenText(text: string, ignore: string[] = []) {
     if (a) guesses.push({ name: a, clan: b ?? '' });
     if (a && b) guesses.push({ name: a, clan: '' }); // no clan, b was something else
     if (b && c) guesses.push(isNoClan(c) ? { name: b, clan: '', noClan: true } : { name: b, clan: c }); // something above the name was read too
+    // iOS sometimes reads the name and the clan as one line ("MatHieu ! Arrakis 3!"):
+    // also try that line split into name + clan at each space
+    if (a) guesses.push(...splitLine(a));
   }
 
   return { lines, guesses };
+}
+
+// "MatHieu ! Arrakis 3!" -> MatHieu / ! Arrakis 3!, MatHieu ! / Arrakis 3!, ... (at most 4)
+function splitLine(line: string): Guess[] {
+  const words = line.split(/\s+/);
+  return words.slice(1, 5).map((_, i) => ({
+    name: words.slice(0, i + 1).join(' '),
+    clan: words.slice(i + 1).join(' '),
+  }));
 }
