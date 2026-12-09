@@ -1,12 +1,10 @@
 'use client';
 
-import { averageElixir } from '@/lib/deck';
+import { averageElixir, cardLevel } from '@/lib/deck';
 import type { CardInfo } from '@/types/battle';
 import Image from 'next/image';
 import CopyDeck from './CopyDeck';
 
-// The API gives levels relative to each rarity's max level; the game shows them on a 1-16 scale
-const MAX_LEVEL = 16;
 
 // Card art comes with the battle log.
 // evolutionLevel: 1 = played as evolution, 2 = played as hero
@@ -55,7 +53,7 @@ export default function DeckDisplay({
             )}
             {showLevels && card.level != null && card.maxLevel != null && (
               <span className="absolute inset-x-0 bottom-0 mx-auto w-fit rounded bg-black/70 px-1 text-[10px] font-semibold">
-                Lv {card.level + MAX_LEVEL - card.maxLevel}
+                Lv {cardLevel(card)}
               </span>
             )}
           </li>

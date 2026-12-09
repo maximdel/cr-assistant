@@ -50,6 +50,17 @@ model Encounter {
   raw            Json // the full battle, so later analytics don't depend on what we picked out today
   opponent       Player   @relation(fields: [opponentId], references: [id])
 
+  // Facts for the stats, worked out from `raw` (lib/matchFacts.ts). factsVersion says which
+  // version of those rules filled them: bump it there and every match is recalculated.
+  factsVersion         Int     @default(0)
+  myArchetype          String?
+  opponentArchetype    String?
+  myLevel              Float? // average card level, on the game's 1-16 scale
+  opponentLevel        Float?
+  myElixirLeaked       Float?
+  opponentElixirLeaked Float?
+  league               Int? // Path of Legends league
+
   @@unique([myTag, opponentId, playedAt])
   @@index([myTag, playedAt])
 }

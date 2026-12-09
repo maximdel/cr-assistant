@@ -6,6 +6,12 @@ export const deckKey = (cards: CardInfo[]) =>
   cards.map((c) => c.name).sort().join('|');
 
 // Number of cards two decks have in common (8 = identical deck)
+// The game shows levels on a 1-16 scale; the API gives them per rarity (a legendary's
+// level 7 of 8 is level 15)
+const MAX_LEVEL = 16;
+export const cardLevel = (c: CardInfo) =>
+  c.level != null && c.maxLevel != null ? c.level + MAX_LEVEL - c.maxLevel : null;
+
 export const sharedCards = (a: CardInfo[], b: CardInfo[]) => {
   const names = new Set(a.map((c) => c.name));
   return b.filter((c) => names.has(c.name)).length;

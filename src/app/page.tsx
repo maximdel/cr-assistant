@@ -10,8 +10,10 @@ import { FiRefreshCw } from 'react-icons/fi';
 import { GiTrophyCup } from 'react-icons/gi';
 import ClanBadge from './components/ClanBadge';
 import DeckDisplay from './components/DeckDisplay';
+import KeyQuestions from './components/KeyQuestions';
 import MatchList from './components/MatchList';
 import { Button, Card, ErrorText, Input, SectionTitle } from './components/ui';
+import type { Answer } from '@/lib/stats';
 
 export default function Home() {
   const [myTag] = useMyTag();
@@ -78,13 +80,18 @@ function Dashboard({ myTag }: { myTag: string }) {
   const { profile, error: profileError } = useMyProfile();
   const sync = useSync();
   const [matches, setMatches] = useState<Encounter[] | null>(null);
+  const [questions, setQuestions] = useState<Answer[] | null>(null);
 
-  // reload the list after every sync
+  // reload the list and the key questions after every sync
   useEffect(() => {
     fetch(`/api/encounters?myTag=${encodeURIComponent(myTag)}&limit=30`)
       .then((r) => r.json())
       .then(setMatches)
       .catch(() => setMatches([]));
+    fetch(`/api/stats?myTag=${encodeURIComponent(myTag)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => s && setQuestions(s.total.games ? s.questions : null))
+      .catch(() => {});
   }, [myTag, sync.version]);
 
   const recent = matches ?? [];
@@ -172,6 +179,8 @@ function Dashboard({ myTag }: { myTag: string }) {
           <ErrorText>{sync.error}</ErrorText>
         </Card>
       </div>
+
+      {questions && <KeyQuestions answers={questions} compact />}
 
       {/* recent matches */}
       <section>

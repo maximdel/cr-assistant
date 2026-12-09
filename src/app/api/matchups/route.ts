@@ -2,6 +2,7 @@
 // How you did against decks like a given one (sharing 6, 7 or all 8 cards).
 import { deckKey, sharedCards } from '@/lib/deck';
 import { normalizeTag } from '@/lib/clashApi';
+import { recordVsType } from '@/lib/matchFacts';
 import { prisma } from '@/lib/prisma';
 import type { CardInfo } from '@/types/battle';
 import type { Encounter } from '@/types/encounter';
@@ -56,7 +57,11 @@ export async function GET(req: Request) {
     myDecks.set(key, entry);
   }
 
+  // and against every deck of the same type ("Log Bait"), when the page says which
+  const type = searchParams.get('type');
+
   return NextResponse.json({
+    type: type ? { name: type, ...(await recordVsType(normalizeTag(myTag), type)) } : null,
     total: similar.length,
     bySimilarity,
     myDecks: [...myDecks.values()].sort(

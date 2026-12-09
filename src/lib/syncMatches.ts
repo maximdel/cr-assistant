@@ -4,6 +4,7 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { clashApi, normalizeTag } from '@/lib/clashApi';
 import { SYNCED_TYPES } from '@/lib/gameTypes';
+import { fillMissingFacts, matchFacts } from '@/lib/matchFacts';
 import { prisma } from '@/lib/prisma';
 import { parseBattleTime, type BattleLogEntry } from '@/types/battle';
 
@@ -73,10 +74,12 @@ export async function syncMatches(tag: string) {
         myDeck: asJson(me.cards),
         opponentDeck: asJson(opp.cards),
         raw: asJson(b),
+        ...matchFacts(b),
       },
     });
     newIds.push(created.id);
   }
 
+  await fillMissingFacts(); // matches saved before the facts existed
   return { saved: newIds.length, newIds, checked: battles.length };
 }

@@ -15,6 +15,7 @@ import { Button, Input } from './components/ui';
 const NAV = [
   { href: '/', label: 'Home' },
   { href: '/scout', label: 'Scout' },
+  { href: '/stats', label: 'Stats' },
   { href: '/players', label: 'Players' },
   { href: '/rankings', label: 'Rankings' },
 ];

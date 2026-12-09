@@ -2,7 +2,8 @@
 // The iPhone shortcut posts the text of an in-match screenshot here.
 // We find the opponent, and answer with what the shortcut shows as a notification:
 //   title = their name · clan (so you can check what was read)
-//   body  = their deck's archetype ("Log Bait"), and your record against this player
+//   body  = their deck's archetype ("Log Bait"), your record against that deck type, and
+//           against this player if you've met before
 //   image = picture of the deck
 // The Scout page also opens them (through the phone push).
 import { deckArchetype } from '@/lib/archetype';
@@ -13,6 +14,7 @@ import { deckParam, parseDeckParam, renderDeckImage } from '@/lib/deckImage';
 import { SYNCED_TYPES } from '@/lib/gameTypes';
 import { searchOpponents } from '@/lib/opponentSearch';
 import { push } from '@/lib/phonePush';
+import { recordVsType } from '@/lib/matchFacts';
 import { prisma } from '@/lib/prisma';
 import { readScreenText, type Guess } from '@/lib/screenText';
 import type { BattleLogEntry, CardInfo } from '@/types/battle';
@@ -74,6 +76,11 @@ export async function POST(req: Request) {
     // start drawing the picture now: it's ready by the time the shortcut asks for it
     if (deck) renderDeckImage(parseDeckParam(deckParam(deck))).catch(() => {});
 
+    // your record against this deck type ("Log Bait"): opponents rarely repeat, so it says more
+    const type = deck ? deckArchetype(deck) : '';
+    const vsType = deck && myTag ? await recordVsType(normalizeTag(myTag), type) : null;
+    const typeRecord = vsType?.games ? ` · ${vsType.wins}W ${vsType.losses}L vs this deck type` : '';
+
     // your record against them, if you've met before
     const met = myTag
       ? await prisma.encounter.findMany({
@@ -92,8 +99,7 @@ export async function POST(req: Request) {
       sure: !!sure,
       title: `${sure ? '' : 'Not sure: '}${best.name} · ${best.clanName ?? 'No clan'}`,
       body:
-        (deck ? deckArchetype(deck) : 'No recent battles') +
-        record +
+        (deck ? `${type}${typeRecord}${record}` : `No recent battles${record}`) +
         (sure ? '' : ` · ${candidates.length} possible`),
       image: deck ? deckImageUrl(req, deck) : null,
       player: { tag: best.tag, name: best.name, clan: best.clanName ?? null },
