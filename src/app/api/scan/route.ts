@@ -6,6 +6,7 @@
 //   image = picture of the deck
 // The Scout page also opens them (through the phone push).
 import { deckArchetype } from '@/lib/archetype';
+import { clearWinner } from '@/lib/candidates';
 import { clashApi, errorResponse, normalizeTag } from '@/lib/clashApi';
 import { recentDecks } from '@/lib/deck';
 import { deckParam, parseDeckParam, renderDeckImage } from '@/lib/deckImage';
@@ -13,7 +14,7 @@ import { SYNCED_TYPES } from '@/lib/gameTypes';
 import { searchOpponents } from '@/lib/opponentSearch';
 import { push } from '@/lib/phonePush';
 import { prisma } from '@/lib/prisma';
-import { readScreenText } from '@/lib/screenText';
+import { readScreenText, type Guess } from '@/lib/screenText';
 import type { BattleLogEntry, CardInfo } from '@/types/battle';
 import type { PlayerProfile } from '@/types/player';
 import type { Candidate } from '@/types/search';
@@ -45,9 +46,10 @@ export async function POST(req: Request) {
 
     // the first guess (top two lines) is nearly always right: only try the others if it
     // finds nobody convincing, which saves a lot of API calls
-    let candidates = (await searchOpponents(guesses[0])).candidates;
+    const search = (g: Guess) => searchOpponents({ ...g, fullName: true });
+    let candidates = (await search(guesses[0])).candidates;
     if (!candidates[0] || candidates[0].score < 0.85) {
-      const others = await Promise.all(guesses.slice(1).map((g) => searchOpponents(g)));
+      const others = await Promise.all(guesses.slice(1).map(search));
       candidates = mergeCandidates([candidates, ...others.map((r) => r.candidates)]);
     }
     const best = candidates[0];
@@ -83,10 +85,16 @@ export async function POST(req: Request) {
       ? ` · ${met.filter((r) => r.result === 'win').length}W ${met.filter((r) => r.result === 'loss').length}L vs them`
       : '';
 
+    // several players fit: say it's a guess, the Scout page lists them all
+    const sure = clearWinner(candidates);
     return NextResponse.json({
       found: true,
-      title: `${best.name} · ${best.clanName ?? 'No clan'}`,
-      body: (deck ? deckArchetype(deck) : 'No recent battles') + record,
+      sure: !!sure,
+      title: `${sure ? '' : 'Not sure: '}${best.name} · ${best.clanName ?? 'No clan'}`,
+      body:
+        (deck ? deckArchetype(deck) : 'No recent battles') +
+        record +
+        (sure ? '' : ` · ${candidates.length} possible`),
       image: deck ? deckImageUrl(req, deck) : null,
       player: { tag: best.tag, name: best.name, clan: best.clanName ?? null },
       lines,

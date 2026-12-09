@@ -24,7 +24,12 @@ const UI_WORDS = [
   'emote',
 ];
 
-export type Guess = { name: string; clan: string };
+// what the game shows under a player without a clan (English, French, Dutch, German, Spanish)
+const NO_CLAN = ['noclan', 'pasdeclan', 'geenclan', 'keinclan', 'sinclan'];
+const isNoClan = (line = '') => NO_CLAN.includes(simplify(line));
+
+// noClan: the screen says they have no clan
+export type Guess = { name: string; clan: string; noClan?: boolean };
 
 export function readScreenText(text: string, ignore: string[] = []) {
   const [myName, myClan] = ignore;
@@ -43,9 +48,13 @@ export function readScreenText(text: string, ignore: string[] = []) {
   // most likely first: name + clan on the first two lines
   const [a, b, c] = lines;
   const guesses: Guess[] = [];
-  if (a) guesses.push({ name: a, clan: b ?? '' });
-  if (a && b) guesses.push({ name: a, clan: '' }); // no clan, b was something else
-  if (b && c) guesses.push({ name: b, clan: c }); // something above the name was read too
+  if (a && isNoClan(b)) {
+    guesses.push({ name: a, clan: '', noClan: true });
+  } else {
+    if (a) guesses.push({ name: a, clan: b ?? '' });
+    if (a && b) guesses.push({ name: a, clan: '' }); // no clan, b was something else
+    if (b && c) guesses.push(isNoClan(c) ? { name: b, clan: '', noClan: true } : { name: b, clan: c }); // something above the name was read too
+  }
 
   return { lines, guesses };
 }

@@ -31,14 +31,16 @@ function levenshtein(a: string, b: string) {
   return row[b.length];
 }
 
-// 1 = same name, 0 = nothing in common
-export function nameSimilarity(query: string, name: string) {
+// 1 = same name, 0 = nothing in common.
+// partial: the query can be part of the name (typed). Off for a full name read from the
+// screen, where "LEGEND" is not "RO LEGEND".
+export function nameSimilarity(query: string, name: string, partial = true) {
   const a = simplify(query);
   const b = simplify(name);
   if (!a || !b) return 0;
   if (a === b) return 1;
   // "ryu" in "ryu⚡fr": partial typing or extra decorations (not for 1-2 letter pieces)
-  if (Math.min(a.length, b.length) >= 3 && (b.includes(a) || a.includes(b))) {
+  if (partial && Math.min(a.length, b.length) >= 3 && (b.includes(a) || a.includes(b))) {
     return 0.7 + 0.25 * (Math.min(a.length, b.length) / Math.max(a.length, b.length));
   }
   // OCR mistakes ("Rvu" vs "Ryu")

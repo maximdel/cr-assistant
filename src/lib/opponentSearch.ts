@@ -19,14 +19,20 @@ type ClanInfo = { tag: string; name: string; badgeId: number };
 type Member = { tag: string; name: string; trophies: number; lastSeen: string };
 type LeaderboardPlayer = { tag: string; name: string; rank: number; eloRating: number; clan?: ClanInfo };
 
+// fullName: the name was read from the screen, not typed, so it's the whole name.
+// noClan: we know they have no clan
 export async function searchOpponents({
   name,
   clan = '',
   locations = ['global'],
+  fullName = false,
+  noClan = false,
 }: {
   name: string;
   clan?: string;
   locations?: string[];
+  fullName?: boolean;
+  noClan?: boolean;
 }): Promise<{ candidates: Candidate[]; warnings: string[] }> {
   name = name.trim();
   clan = clan.trim();
@@ -34,7 +40,7 @@ export async function searchOpponents({
   const found = new Map<string, Candidate>();
   // the same player can come from several sources: merge what each one knows
   const add = (c: Omit<Candidate, 'score' | 'sources'>, source: string) => {
-    const score = nameSimilarity(name, c.name);
+    const score = nameSimilarity(name, c.name, !fullName);
     if (score < MIN_SCORE) return;
     const existing = found.get(c.tag);
     found.set(c.tag, {
@@ -126,7 +132,7 @@ export async function searchOpponents({
 
   // Rank: name match first, then hints (right clan, online right now)
   const ranked = [...found.values()]
-    .map((c) => ({ ...c, score: c.score + bonus(c, clan) }))
+    .map((c) => ({ ...c, score: c.score + bonus(c, clan, noClan) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 15);
 
@@ -136,9 +142,15 @@ export async function searchOpponents({
 const withoutEmpty = <T extends object>(obj: T) =>
   Object.fromEntries(Object.entries(obj).filter(([, v]) => v != null)) as T;
 
-function bonus(c: Candidate, clan: string) {
+function bonus(c: Candidate, clan: string, noClan: boolean) {
   let extra = 0;
-  if (clan && c.clanName && nameSimilarity(clan, c.clanName) >= 0.8) extra += 0.3;
+  if (clan && c.clanName && !CLAN_TAG.test(clan)) {
+    const same = nameSimilarity(clan, c.clanName);
+    if (same >= 0.8) extra += 0.3;
+    else if (same < 0.5) extra -= 0.3; // in another clan
+  }
+  if (clan && c.clanTag && CLAN_TAG.test(clan) && normalizeTag(clan) === c.clanTag) extra += 0.3;
+  if (noClan) extra += c.clanName ? -0.3 : 0.1;
   if (c.lastSeen) {
     const minutes = (Date.now() - new Date(c.lastSeen).getTime()) / 60000;
     if (minutes < 15) extra += 0.4;
