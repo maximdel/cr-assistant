@@ -7,8 +7,8 @@ public internet, so the app needs no login.
 ```
  phone / laptop ──Tailscale (HTTPS :8455)──▶ home server
                                               ├─ tailscale serve :8455 ─▶ 127.0.0.1:8788
-                                              ├─ cr-assistant.service   (app + match sync)
-                                              ├─ cr-assistant-update.timer (pulls GitHub main)
+                                              ├─ slip-cr-assistant      (Docker: app + match sync)
+                                              ├─ Slipway                (pulls GitHub main, builds, restarts)
                                               └─ cr-assistant-backup.timer (nightly DB backup)
 ```
 
@@ -16,8 +16,8 @@ What you get:
 - The app at `https://<machine>.<tailnet>.ts.net:8455`, only reachable from your devices.
 - Your matches saved every 2 minutes by the server itself (`SYNC_TAG`), even when no
   browser is open.
-- Every 5 minutes it checks GitHub: a new commit on `main` is installed, migrated,
-  linted and built, then the app restarts on it. If anything fails it rolls back.
+- A push to `main` is picked up within 30 seconds: linted, built and migrated, then the app
+  restarts on it. If anything fails, the previous version keeps running.
 - A database backup every night, and optional push alerts through ntfy.
 
 This follows the same setup as a typical Ubuntu + Tailscale home server. If the
@@ -45,45 +45,44 @@ The API key must allow the IP your server goes out to the internet with (at home
 same as your home computer). If it changes often, see "My IP keeps changing" in the
 README.
 
+## 2. Start it
+Slipway (a small push-to-deploy tool on the server, in a private repo) builds, runs and updates the app, with the `.env` and
+`data/` above:
+
 ```bash
-npm ci && npx prisma migrate deploy && npm run build
+slipway adopt ~/slipway/deploy/apps/cr-assistant.json
+slipway start cr-assistant
+sudo tailscale serve --bg --https=8455 http://127.0.0.1:8788
+sudo ~/cr-assistant/deploy/install-backup.sh
 ```
 
-## 2. Services
-```bash
-sudo ~/cr-assistant/deploy/install.sh
-```
+The app is then at `https://<machine>.<tailnet>.ts.net:8455`. Never put it on a port that Tailscale
+Funnel makes public: it has no login. The last line installs the nightly backup (~03:45, to
+`~/backups/cr-assistant`), which alerts when it fails.
 
-This installs and starts everything in `deploy/`, and makes the app available at
-`https://<machine>.<tailnet>.ts.net:8455` (`tailscale serve`). Re-run it whenever
-something in `deploy/` changes.
 
-| Unit | What it does |
-|---|---|
-| `cr-assistant.service` | The app on 127.0.0.1:8788. Starts on boot, restarts on crash |
-| `cr-assistant-update.timer` | Every 5 min: deploy new commits on `main` |
-| `cr-assistant-backup.timer` | Every night ~03:45: database backup to `~/backups/cr-assistant` |
-| `cr-assistant-failed@.service` | Alert when one of the above fails |
-| `/etc/sudoers.d/92-cr-assistant-restart` | Lets the updater restart the app, nothing else |
+Without Slipway, build it with `npm ci && npx prisma migrate deploy && npm run build` and keep
+`node_modules/.bin/next start --port 8788 --hostname 127.0.0.1` running with any process manager.
 
 ## Day to day
 | Task | Command (on the server) |
 |---|---|
-| Is it running? | `systemctl status cr-assistant` |
-| App logs (live) | `journalctl -u cr-assistant -f` |
-| What did the updater do? | `journalctl -u cr-assistant-update` |
+| Is it running? | `slipway info cr-assistant` |
+| App logs (live) | `docker logs -f slip-cr-assistant` |
+| Why did a deploy fail? | `slipway build-log cr-assistant` |
+| Restart, after a change to `.env` | `slipway restart cr-assistant` |
+| Back to the previous version | `slipway rollback cr-assistant` |
 | Which version is live? | `git -C ~/cr-assistant log --oneline -1` |
-| Update right now | `sudo systemctl start cr-assistant-update` |
 | Back up right now | `sudo systemctl start cr-assistant-backup` |
 
-**Deploying a change** = pushing to `main`. Don't edit code on the server: the updater
-resets it to `origin/main`. `.env` and `data/` are git-ignored and safe.
+**Deploying a change** = pushing to `main`. Don't edit code on the server: the app
+runs what is on `main`. `.env` and `data/` are git-ignored and safe.
 
 **Restore a backup:**
 ```bash
-sudo systemctl stop cr-assistant
+slipway stop cr-assistant
 gunzip -c ~/backups/cr-assistant/cr-assistant-2026-11-20.db.gz > ~/cr-assistant/data/cr-assistant.db
-sudo systemctl start cr-assistant
+slipway start cr-assistant
 ```
 
 Next: set up the phone Shortcut, see [SHORTCUT.md](SHORTCUT.md).
