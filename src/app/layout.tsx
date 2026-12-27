@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import Header from './header';
+import Opened from './opened';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -38,6 +39,7 @@ export default function RootLayout({
           <Header />
           <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>
         </SyncProvider>
+        <Opened />
       </body>
     </html>
   );

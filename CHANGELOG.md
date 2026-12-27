@@ -4,6 +4,8 @@ Newest first. Every push to `main` adds its entry here.
 
 ## 2026-12-27
 ### Added
+- Counts how often you open the app, for Rewind's yearly recap: only the app's name and the time, on your own
+  server.
 - This changelog.
 ### Fixed
 - Scan: finds the opponent when iOS reads their name and clan as one line ("MatHieu ! Arrakis 3!"). That
